@@ -1,0 +1,817 @@
+#!/usr/bin/env bash
+# ============================================================
+#   SilentXdev Installer — MainMenu v4
+#   github.com/akshadowxff/one-click-cmd
+# ============================================================
+export LC_ALL=C.UTF-8
+export LANG=C.UTF-8
+
+# ── COLORS ──────────────────────────────────────────────────
+R=$'\033[1;38;5;196m'
+G=$'\033[1;38;5;82m'
+Y=$'\033[1;38;5;220m'
+C=$'\033[1;38;5;51m'
+P=$'\033[1;38;5;201m'
+W=$'\033[1;38;5;255m'
+GR=$'\033[0;38;5;244m'
+DG=$'\033[0;38;5;238m'
+BL=$'\033[1;38;5;27m'
+OR=$'\033[1;38;5;214m'
+TL=$'\033[1;38;5;43m'
+LB=$'\033[1;38;5;117m'
+N=$'\033[0m'
+BOLD=$'\033[1m'
+DIM=$'\033[2m'
+UL=$'\033[4m'
+
+# ── REPO BASE ────────────────────────────────────────────────
+BASE="https://raw.githubusercontent.com/akshadowxff/one-click-cmd/refs/heads/main"
+
+# ── HELPERS ─────────────────────────────────────────────────
+line()  { echo -e "${DG}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${N}"; }
+dline() { echo -e "${P}╔══════════════════════════════════════════════════════════════════╗${N}"; }
+dend()  { echo -e "${P}╚══════════════════════════════════════════════════════════════════╝${N}"; }
+ok()    { echo -e "  ${G}✔${N}  $1"; }
+err()   { echo -e "  ${R}✖${N}  $1"; }
+info()  { echo -e "  ${C}➜${N}  $1"; }
+warn()  { echo -e "  ${Y}⚠${N}  $1"; }
+pause() { echo ""; read -rp "  ${W}Press [Enter] to return...${N}" _; }
+
+svc_dot() {
+    systemctl is-active --quiet "$1" 2>/dev/null \
+        && echo "${G}●${N}" || echo "${R}●${N}"
+}
+
+svc_status() {
+    systemctl is-active --quiet "$1" 2>/dev/null \
+        && echo "${G}ONLINE${N}" || echo "${R}OFFLINE${N}"
+}
+
+get_ip() { hostname -I 2>/dev/null | awk '{print $1}' || echo "N/A"; }
+
+# ── TYPEWRITER ───────────────────────────────────────────────
+typewriter() {
+    local t="$1" d="${2:-0.008}"
+    for ((i=0;i<${#t};i++)); do printf "%s" "${t:$i:1}"; sleep "$d"; done
+    printf "\n"
+}
+
+# ── PROGRESS BAR ─────────────────────────────────────────────
+progress_bar() {
+    local label="${1:-Loading}" total="${2:-40}"
+    echo -ne "  ${C}${label}: ${N}["
+    for ((i=0;i<total;i++)); do
+        printf "${G}█${N}"
+        sleep 0.015
+    done
+    echo -e "] ${G}✔ READY${N}"
+}
+
+# ── SPINNER ──────────────────────────────────────────────────
+spin() {
+    local pid=$1 msg="${2:-Working...}"
+    local sp='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
+    local i=0
+    while kill -0 "$pid" 2>/dev/null; do
+        printf "\r  ${C}${sp:$((i%10)):1}${N}  ${DIM}${msg}${N}"
+        ((i++)); sleep 0.1
+    done
+    printf "\r%-60s\r" " "
+}
+
+# ── INTRO ANIMATION ──────────────────────────────────────────
+intro() {
+    clear
+    echo ""
+    echo -e "${P}"
+    local lines=(
+        " ███████╗██╗██╗     ███████╗███╗   ██╗████████╗██╗  ██╗██████╗ ███████╗██╗   ██╗"
+        " ██╔════╝██║██║     ██╔════╝████╗  ██║╚══██╔══╝╚██╗██╔╝██╔══██╗██╔════╝██║   ██║"
+        " ███████╗██║██║     █████╗  ██╔██╗ ██║   ██║    ╚███╔╝ ██║  ██║█████╗  ██║   ██║"
+        " ╚════██║██║██║     ██╔══╝  ██║╚██╗██║   ██║    ██╔██╗ ██║  ██║██╔══╝  ╚██╗ ██╔╝"
+        " ███████║██║███████╗███████╗██║ ╚████║   ██║   ██╔╝ ██╗██████╔╝███████╗ ╚████╔╝ "
+        " ╚══════╝╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝  ╚═╝   ╚═╝  ╚═╝╚═════╝ ╚══════╝  ╚═══╝ "
+    )
+    for l in "${lines[@]}"; do typewriter "$l" 0.002; done
+    echo -e "${N}"
+    echo -e "  ${GR}${DIM}One-Click Server Management • v4${N}"
+    echo ""
+    progress_bar "Initializing" 50
+    sleep 0.3
+}
+
+# ── BANNER ───────────────────────────────────────────────────
+banner() {
+    clear
+    echo -e "${P}"
+    cat << 'BANNER'
+ ███████╗██╗██╗     ███████╗███╗   ██╗████████╗██╗  ██╗██████╗ ███████╗██╗   ██╗
+ ██╔════╝██║██║     ██╔════╝████╗  ██║╚══██╔══╝╚██╗██╔╝██╔══██╗██╔════╝██║   ██║
+ ███████╗██║██║     █████╗  ██╔██╗ ██║   ██║    ╚███╔╝ ██║  ██║█████╗  ██║   ██║
+ ╚════██║██║██║     ██╔══╝  ██║╚██╗██║   ██║    ██╔██╗ ██║  ██║██╔══╝  ╚██╗ ██╔╝
+ ███████║██║███████╗███████╗██║ ╚████║   ██║   ██╔╝ ██╗██████╔╝███████╗ ╚████╔╝ 
+ ╚══════╝╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝  ╚═╝   ╚═╝  ╚═╝╚═════╝ ╚══════╝  ╚═══╝ 
+BANNER
+    echo -e "${N}"
+    # ── Status Bar ──
+    local IP; IP=$(get_ip)
+    local HOST; HOST=$(hostname 2>/dev/null || echo "unknown")
+    echo -e "  ${DG}┌──────────────────────────────────────────────────────────────────┐${N}"
+    printf "  ${DG}│${N}  ${GR}Host:${N} ${W}%-18s${N}  ${GR}IP:${N} ${C}%-18s${N}  ${GR}v4${N}  ${DG}│${N}\n" "$HOST" "$IP"
+    printf "  ${DG}│${N}  nginx:%-12s mariadb:%-10s wings:%-10s redis:%-8s${DG}│${N}\n" \
+        "$(svc_dot nginx)" "$(svc_dot mariadb)" "$(svc_dot wings)" "$(svc_dot redis-server)"
+    echo -e "  ${DG}└──────────────────────────────────────────────────────────────────┘${N}"
+    echo ""
+}
+
+# ── SECTION HEADER ───────────────────────────────────────────
+section() {
+    echo ""
+    echo -e "  ${P}╔════════════════════════════════════════════════╗${N}"
+    printf   "  ${P}║${N}  ${BOLD}${W}%-46s${N}${P}║${N}\n" "$1"
+    echo -e "  ${P}╚════════════════════════════════════════════════╝${N}"
+    echo ""
+}
+
+# ── MENU ITEM ────────────────────────────────────────────────
+mitem()  { printf "  ${Y}%-4s${N} ${W}%-44s${N}\n" "$1)" "$2"; }
+mitem2() { printf "  ${Y}%-4s${N} ${LB}%-44s${N}\n" "$1)" "$2"; }  # blue variant
+msep()   { echo -e "  ${DG}────────────────────────────────────────────────────${N}"; }
+mtag()   { echo -e "  ${DG}  ─── ${GR}$1 ${DG}──────────────────────────────────────${N}"; }
+
+# ── RUN REMOTE SCRIPT ────────────────────────────────────────
+run() {
+    local url="${BASE}/$1"
+    info "Fetching: ${GR}${url}${N}"
+    local tmp; tmp=$(mktemp /tmp/silentxdev.XXXXXX.sh)
+    if curl -fsSL "$url" -o "$tmp" 2>/dev/null; then
+        chmod +x "$tmp"
+        bash "$tmp"
+        rm -f "$tmp"
+    else
+        err "Failed to fetch: $url"
+        err "Check your internet connection or GitHub path."
+    fi
+}
+
+# ═══════════════════════════════════════════════════════════
+#  PANEL MENU
+# ═══════════════════════════════════════════════════════════
+panel_menu() {
+    while true; do
+        banner
+        section "🦕  PANEL MANAGEMENT"
+        mtag "Pterodactyl Family"
+        mitem "1"  "Pterodactyl Panel"
+        mitem "2"  "Wings Daemon"
+        mitem "3"  "Reviactyl Panel"
+        mitem "4"  "Pelican Panel"
+        msep
+        mtag "Alternative Panels"
+        mitem "5"  "FeatherPanel"
+        mitem "6"  "Jexactyl Panel"
+        mitem "7"  "Jexpanel"
+        mitem "8"  "Dashboard v3"
+        mitem "9"  "Dashboard v4"
+        mitem "10" "Paymenter (Billing)"
+        mitem "11" "CtrlPanel"
+        mitem "12" "Convoy (VPS Panel)"
+        mitem "13" "PufferPanel"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1)  ptero_menu ;;
+            2)  wings_menu ;;
+            3)  run "panel/reviactyl/run.sh"; pause ;;
+            4)  run "panel/pelican/install.sh"; pause ;;
+            5)  run "panel/FeatherPanel/install.sh"; pause ;;
+            6)  run "panel/Jexactyl/install.sh"; pause ;;
+            7)  run "panel/Jexpanel/install.sh"; pause ;;
+            8)  run "panel/Dashboard-v3.sh"; pause ;;
+            9)  run "panel/Dashboard-v4.sh"; pause ;;
+            10) run "panel/Payment/install.sh"; pause ;;
+            11) run "panel/CtrlPanel.sh"; pause ;;
+            12) run "panel/tool/Convoy/install.sh"; pause ;;
+            13) run "panel/pufferpanel/install.sh"; pause ;;
+            0)  break ;;
+            *)  err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ── Pterodactyl sub-menu ─────────────────────────────────────
+ptero_menu() {
+    while true; do
+        banner
+        section "🦕  PTERODACTYL PANEL"
+        mitem "1"  "Install Panel (Auto)"
+        mitem "2"  "Create Admin User"
+        mitem "3"  "Update Panel"
+        mitem "4"  "Install / Renew SSL"
+        mitem "5"  "Panel Status"
+        mitem "6"  "Panel Logs (live)"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "panel/pterodactyl/install.sh"; pause ;;
+            2)
+                if [[ -d /var/www/pterodactyl ]]; then
+                    cd /var/www/pterodactyl
+                    sed -i '/^APP_ENVIRONMENT_ONLY=/d' .env 2>/dev/null
+                    echo "APP_ENVIRONMENT_ONLY=false" >> .env
+                    php artisan p:user:make; pause
+                else err "Panel not found!"; sleep 2; fi ;;
+            3)
+                if [[ -d /var/www/pterodactyl ]]; then
+                    cd /var/www/pterodactyl
+                    php artisan down
+                    curl -Lo panel.tar.gz https://github.com/pterodactyl/panel/releases/latest/download/panel.tar.gz
+                    tar -xzf panel.tar.gz
+                    COMPOSER_ALLOW_SUPERUSER=1 composer install --no-dev --optimize-autoloader
+                    php artisan view:clear && php artisan config:clear
+                    php artisan migrate --seed --force
+                    chown -R www-data:www-data /var/www/pterodactyl/*
+                    php artisan up
+                    ok "Panel updated!"; pause
+                else err "Panel not installed!"; sleep 2; fi ;;
+            4) run "panel/pterodactyl/ssl.sh"; pause ;;
+            5)
+                banner
+                section "📊  PANEL STATUS"
+                for svc in nginx mariadb pteroq redis-server; do
+                    printf "  %-20s %s\n" "$svc" "$(svc_status $svc)"
+                done
+                echo ""
+                systemctl status nginx mariadb pteroq redis-server --no-pager 2>/dev/null | head -60
+                pause ;;
+            6) journalctl -u pteroq -f ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ── Wings sub-menu ───────────────────────────────────────────
+wings_menu() {
+    while true; do
+        banner
+        section "🦅  WINGS DAEMON"
+        mitem "1"  "Install Wings"
+        mitem "2"  "Start Wings"
+        mitem "3"  "Stop Wings"
+        mitem "4"  "Restart Wings"
+        mitem "5"  "Wings Status"
+        mitem "6"  "Wings Logs (live)"
+        mitem "7"  "Update Wings Binary"
+        mitem "8"  "Database Node Setup"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "wings/install.sh"; pause ;;
+            2) systemctl start wings  && ok "Wings started!"  || err "Failed!"; pause ;;
+            3) systemctl stop wings   && ok "Wings stopped!"  || err "Failed!"; pause ;;
+            4) systemctl restart wings && ok "Wings restarted!" || err "Failed!"; pause ;;
+            5) systemctl status wings --no-pager; pause ;;
+            6) journalctl -u wings -f ;;
+            7)
+                ARCH=$(uname -m)
+                [[ "$ARCH" == "x86_64" ]] && ARCH="amd64" || ARCH="arm64"
+                info "Downloading Wings (${ARCH})..."
+                curl -L -o /usr/local/bin/wings \
+                    "https://github.com/pterodactyl/wings/releases/latest/download/wings_linux_${ARCH}"
+                chmod +x /usr/local/bin/wings && systemctl restart wings
+                ok "Wings updated!"; pause ;;
+            8) run "wings/db.sh"; pause ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  THEME / BLUEPRINT MENU
+# ═══════════════════════════════════════════════════════════
+theme_menu() {
+    while true; do
+        banner
+        section "🎨  THEME / BLUEPRINT / EXTENSIONS"
+        mitem "1"  "Install Blueprint Framework"
+        mitem "2"  "Install Blueprint Addons"
+        mitem "3"  "🖌️  Browse & Install UI Themes  (22)"
+        mitem "4"  "🧩  Browse & Install Extensions (66)"
+        mitem "5"  "🔧  Blueprint Fix / Tools"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "thame/blueprint.sh"; pause ;;
+            2) run "thame/addon.sh"; pause ;;
+            3) ui_menu ;;
+            4) ext_menu ;;
+            5) blueprint_tools_menu ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+blueprint_tools_menu() {
+    while true; do
+        banner
+        section "🔧  BLUEPRINT TOOLS"
+        mitem "1"  "Fix Blueprint"
+        mitem "2"  "Change Theme"
+        mitem "3"  "Chang Util"
+        mitem "4"  "Auto Install"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "thame/fix.sh";   pause ;;
+            2) run "thame/ch.sh";    pause ;;
+            3) run "thame/chang.sh"; pause ;;
+            4) run "thame/auto.sh";  pause ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ── UI Theme Browser ─────────────────────────────────────────
+ui_menu() {
+    local -a themes=(
+        "BetterAdmin"       "abysspurple"       "amberabyss"
+        "bluetables"        "catppuccindactyl"  "crimsonabyss"
+        "darkenate"         "emeraldabyss"      "euphoriatheme"
+        "kaelixprime"       "lememtheme"        "m3dactyl"
+        "nebula"            "nightadmin"        "recolor"
+        "refreshtheme"      "slate"             "slice"
+        "ultradarkadmin"    "xlpaneltheme"      "ArixTheme"
+        "astrotheme"
+    )
+    local -a theme_labels=(
+        "BetterAdmin"       "Abyss Purple"      "Amber Abyss"
+        "Blue Tables"       "Catppuccin Dactyl" "Crimson Abyss"
+        "Darkenate"         "Emerald Abyss"     "Euphoria Theme"
+        "Kaelix Prime"      "Lemem Theme"       "M3 Dactyl"
+        "Nebula"            "Night Admin"       "Recolor"
+        "Refresh Theme"     "Slate"             "Slice"
+        "Ultra Dark Admin"  "XL Panel Theme"    "Arix Theme"
+        "Astro Theme"
+    )
+    local page=0 per=11
+    while true; do
+        banner
+        local total=${#themes[@]}
+        local pages=$(( (total + per - 1) / per ))
+        local start=$(( page * per ))
+        local end=$(( start + per - 1 ))
+        (( end >= total )) && end=$(( total - 1 ))
+        section "🖌️  UI THEMES  [Page $((page+1))/$pages — ${total} themes]"
+        for i in $(seq $start $end); do
+            printf "  ${Y}%-4s${N} ${W}%s${N}\n" "$((i+1)))" "${theme_labels[$i]}"
+        done
+        msep
+        echo -e "  ${GR}[n] Next page   [p] Prev page   [0] Back${N}"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case "$o" in
+            0) break ;;
+            n|N) (( page < pages-1 )) && (( page++ )) || { warn "Already on last page."; sleep 1; } ;;
+            p|P) (( page > 0 )) && (( page-- )) || { warn "Already on first page."; sleep 1; } ;;
+            *)
+                if [[ "$o" =~ ^[0-9]+$ ]] && (( o >= 1 && o <= total )); then
+                    run "ui/${themes[$((o-1))]}.sh"; pause
+                else err "Invalid option."; sleep 1; fi ;;
+        esac
+    done
+}
+
+# ── Extension Browser (All 66) ───────────────────────────────
+ext_menu() {
+    local -a ext_ids=(
+        "activitypurges"            "adminauditlogs"            "autobackups"
+        "blueannoucements"          "configeditor"              "consolelogs"
+        "customcss"                 "customserversort"          "databaseimportexport"
+        "eggchanger"                "huxregister"               "laravellogs"
+        "loader"                    "lyrdyannounce"             "mclogs"
+        "mcp"                       "mcplayer"                  "mcplugins"
+        "mctools"                   "minecraftmodmanager"       "minecraftplayermanager"
+        "minecraftpluginmanager"    "modrinthbrowser"           "monacoeditor"
+        "motdmaker"                 "mysqlautobackup"           "node"
+        "nopagination"              "paneladdressoverride"      "playerlisting"
+        "pstatistics"               "pterodactylcpuburst"       "pterodactylpanelban"
+        "pterodactylramburst"       "pteromonaco"               "pullfiles"
+        "redirect"                  "resourcealerts"            "resourcemanager"
+        "sagaautosuspension"        "sagaminecraftmodpackinstaller" "serverbackgrounds"
+        "servericonimporter"        "serverid"                  "serverimporter"
+        "serverpropsmanager"        "serversplitter"            "shownodeids"
+        "sidebar"                   "simplefavicons"            "simplefooters"
+        "snowflakes"                "sociallogin"               "startupchanger"
+        "stats"                     "stellar"                   "subdomainmanager"
+        "subdomains"                "tawkto"                    "translations"
+        "trashbin"                  "urldownloader"             "vanillatweaks"
+        "versionchanger"            "vminfo"                    "votifiertester"
+    )
+    local -a ext_labels=(
+        "Activity Purges"           "Admin Audit Logs"          "Auto Backups"
+        "Blue Announcements"        "Config Editor"             "Console Logs"
+        "Custom CSS"                "Custom Server Sort"        "Database Import/Export"
+        "Egg Changer"               "Hux Register"              "Laravel Logs"
+        "Loader"                    "Lyrdy Announce"            "MC Logs"
+        "MCP"                       "MC Player"                 "MC Plugins"
+        "MC Tools"                  "Minecraft Mod Manager"     "Minecraft Player Manager"
+        "Minecraft Plugin Manager"  "Modrinth Browser"          "Monaco Editor"
+        "MOTD Maker"                "MySQL Auto Backup"         "Node"
+        "No Pagination"             "Panel Address Override"    "Player Listing"
+        "Panel Statistics"          "Pterodactyl CPU Burst"     "Pterodactyl Panel Ban"
+        "Pterodactyl RAM Burst"     "Ptero Monaco"              "Pull Files"
+        "Redirect"                  "Resource Alerts"           "Resource Manager"
+        "SAGA Auto Suspension"      "SAGA MC Modpack Installer" "Server Backgrounds"
+        "Server Icon Importer"      "Server ID"                 "Server Importer"
+        "Server Props Manager"      "Server Splitter"           "Show Node IDs"
+        "Sidebar"                   "Simple Favicons"           "Simple Footers"
+        "Snowflakes"                "Social Login"              "Startup Changer"
+        "Stats"                     "Stellar"                   "Subdomain Manager"
+        "Subdomains"                "Tawk.to"                   "Translations"
+        "Trash Bin"                 "URL Downloader"            "Vanilla Tweaks"
+        "Version Changer"           "VM Info"                   "Votifier Tester"
+    )
+
+    local total=${#ext_ids[@]}
+    local page=0 per=15
+    while true; do
+        banner
+        local pages=$(( (total + per - 1) / per ))
+        local start=$(( page * per ))
+        local end=$(( start + per - 1 ))
+        (( end >= total )) && end=$(( total - 1 ))
+
+        section "🧩  EXTENSIONS  [Page $((page+1))/$pages — ${total} total]"
+
+        for i in $(seq $start $end); do
+            printf "  ${Y}%3s)${N}  ${W}%-38s${N}  ${DG}#%02d${N}\n" \
+                "$((i+1))" "${ext_labels[$i]}" "$((i+1))"
+        done
+
+        msep
+        echo -e "  ${C}[n]${N} Next   ${C}[p]${N} Prev   ${C}[s]${N} Search by name   ${C}[0]${N} Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+
+        case "$o" in
+            0) break ;;
+            n|N) (( page < pages-1 )) && (( page++ )) || { warn "Already on last page."; sleep 1; } ;;
+            p|P) (( page > 0 )) && (( page-- )) || { warn "Already on first page."; sleep 1; } ;;
+            s|S)
+                echo ""
+                read -rp "  ${C}Search extension name: ${N}" query
+                echo ""
+                local found=0
+                for i in "${!ext_labels[@]}"; do
+                    if [[ "${ext_labels[$i],,}" == *"${query,,}"* ]]; then
+                        printf "  ${G}%3s)${N}  ${W}%s${N}\n" "$((i+1))" "${ext_labels[$i]}"
+                        found=$((found+1))
+                    fi
+                done
+                [[ $found -eq 0 ]] && err "No extension found matching '${query}'"
+                echo ""
+                read -rp "  ${Y}Enter number to install (or Enter to go back): ${N}" sel
+                if [[ "$sel" =~ ^[0-9]+$ ]] && (( sel >= 1 && sel <= total )); then
+                    run "extensions/${ext_ids[$((sel-1))]}.sh"; pause
+                fi
+                ;;
+            *)
+                if [[ "$o" =~ ^[0-9]+$ ]] && (( o >= 1 && o <= total )); then
+                    local idx=$((o-1))
+                    banner
+                    section "🧩  INSTALLING: ${ext_labels[$idx]}"
+                    info "Extension: ${W}${ext_labels[$idx]}${N}"
+                    info "Script:    ${GR}extensions/${ext_ids[$idx]}.sh${N}"
+                    echo ""
+                    run "extensions/${ext_ids[$idx]}.sh"
+                    pause
+                else
+                    err "Invalid option. Enter 1-${total}, [n], [p], [s], or [0]."
+                    sleep 1
+                fi ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  SECURITY MENU
+# ═══════════════════════════════════════════════════════════
+security_menu() {
+    while true; do
+        banner
+        section "🔥  SECURITY"
+        mtag "Firewall"
+        mitem "1"  "UFW Firewall Manager"
+        mitem "2"  "UFW Rule Builder (interactive)"
+        msep
+        mtag "Intrusion Detection"
+        mitem "3"  "Fail2Ban Install"
+        mitem "4"  "Fail2Ban Dashboard (IPs / Unban)"
+        mitem "5"  "CrowdSec"
+        msep
+        mtag "Hardening & SSL"
+        mitem "6"  "SSH Hardening"
+        mitem "7"  "Install SSL (Let's Encrypt)"
+        mitem "8"  "SSL Expiry Checker"
+        mitem "9"  "RootKit Hunter"
+        mitem "10" "Port Scanner"
+        mitem "11" "Auto Security Updates"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1)  run "security/firewall.sh";           pause ;;
+            2)  run "security/ufw-builder.sh";        pause ;;
+            3)  run "security/fail2ban.sh";           pause ;;
+            4)  run "security/fail2ban-dashboard.sh"; pause ;;
+            5)  run "security/crowdsec.sh";           pause ;;
+            6)  run "security/ssh-hardening.sh";      pause ;;
+            7)  run "security/ssl.sh";                pause ;;
+            8)  run "security/ssl-checker.sh";        pause ;;
+            9)  run "security/rkhunter.sh";           pause ;;
+            10) run "security/portscan.sh";           pause ;;
+            11) run "security/auto-updates.sh";       pause ;;
+            0)  break ;;
+            *)  err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  TOOLS MENU
+# ═══════════════════════════════════════════════════════════
+tools_menu() {
+    while true; do
+        banner
+        section "🛠️   SERVER TOOLS"
+        mtag "Networking & VPN"
+        mitem "1"  "Tailscale VPN"
+        mitem "2"  "ZeroTier VPN"
+        mitem "3"  "Cloudflare Tunnel"
+        mitem "4"  "Playit.gg Tunnel"
+        msep
+        mtag "Web & Services"
+        mitem "5"  "Docker Install"
+        mitem "6"  "PHP Version Switcher"
+        mitem "7"  "Nginx Manager"
+        mitem "8"  "Node.js Installer (NVM)"
+        mitem "9"  "Python3 + pip Manager"
+        msep
+        mtag "Monitoring & Info"
+        mitem "10" "Netdata Monitoring"
+        mitem "11" "System Resource Monitor"
+        mitem "12" "System Info"
+        mitem "13" "VPS Benchmark"
+        mitem "14" "Speed Test"
+        msep
+        mtag "Utilities"
+        mitem "15" "Swap Creator"
+        mitem "16" "Disk Cleanup"
+        mitem "17" "MOTD Editor"
+        mitem "18" "Cron Job Manager"
+        mitem "19" "Screen / tmux Manager"
+        mitem "20" "RDP / xRDP"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1)  run "tools/tailscale.sh";       pause ;;
+            2)  run "tools/zerotier.sh";        pause ;;
+            3)  run "tools/cloudflare.sh";      pause ;;
+            4)  run "tools/playit.sh";          pause ;;
+            5)  run "tools/docker.sh";          pause ;;
+            6)  run "tools/php-switcher.sh";    pause ;;
+            7)  run "tools/nginx-manager.sh";   pause ;;
+            8)  run "tools/nodejs-installer.sh"; pause ;;
+            9)  run "tools/python-manager.sh";  pause ;;
+            10) run "tools/netdata.sh";         pause ;;
+            11) run "tools/sysmonitor.sh";      pause ;;
+            12) run "tools/info.sh";            pause ;;
+            13) run "tools/benchmark.sh";       pause ;;
+            14) run "tools/speedtest.sh";       pause ;;
+            15) run "tools/swap.sh";            pause ;;
+            16) run "tools/cleanup.sh";         pause ;;
+            17) run "tools/motd.sh";            pause ;;
+            18) run "tools/cron-manager.sh";    pause ;;
+            19) run "tools/screen-manager.sh";  pause ;;
+            20) run "tools/rdp.sh";             pause ;;
+            0)  break ;;
+            *)  err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  VM MENU
+# ═══════════════════════════════════════════════════════════
+vm_menu() {
+    while true; do
+        banner
+        section "🖥️   VM / VPS MANAGEMENT"
+        mitem "1"  "QEMU Multi-VM Manager (Full)"
+        mitem "2"  "LXC / LXD Installer"
+        mitem "3"  "Proxmox VE (Docker)"
+        mitem "4"  "Cockpit Dashboard"
+        mitem "5"  "CasaOS"
+        mitem "6"  "1Panel"
+        mitem "7"  "Disk Partition Manager"
+        mitem "8"  "QEMU Snapshot Manager"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "vm/qemu-vm.sh"; pause ;;
+            2) run "vm/lxc.sh";     pause ;;
+            3)
+                info "Starting Proxmox VE in Docker..."
+                docker run -itd \
+                  --name proxmoxve --hostname pve --privileged \
+                  --cgroupns=host \
+                  --security-opt apparmor=unconfined \
+                  --security-opt seccomp=unconfined \
+                  -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+                  -v /lib/modules:/lib/modules:ro \
+                  -v /dev/fuse:/dev/fuse \
+                  -v /sys/kernel/debug:/sys/kernel/debug \
+                  -p 8006:8006 --restart unless-stopped \
+                  rtedpro/proxmox:9.0.11 2>/dev/null \
+                  && ok "Proxmox VE started! Access: http://$(get_ip):8006" \
+                  || err "Docker not installed or failed."
+                pause ;;
+            4) run "Extras/Cockpit.sh";      pause ;;
+            5) run "Extras/casaos.sh";       pause ;;
+            6) run "Extras/1panel.sh";       pause ;;
+            7) run "vm/disk-manager.sh";     pause ;;
+            8) run "vm/snapshot-manager.sh"; pause ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  BACKUP MENU
+# ═══════════════════════════════════════════════════════════
+backup_menu() {
+    while true; do
+        banner
+        section "💾  BACKUP & RESTORE"
+        mitem "1"  "Backup Panel Files"
+        mitem "2"  "Backup Database"
+        mitem "3"  "Backup to Rclone (Cloud)"
+        mitem "4"  "Auto Backup (CRON)"
+        mitem "5"  "Restore Panel"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1) run "backup/backup-panel.sh"; pause ;;
+            2) run "backup/backup-db.sh";    pause ;;
+            3) run "backup/rclone.sh";       pause ;;
+            4) run "backup/backup-cron.sh";  pause ;;
+            5) run "backup/restore.sh";      pause ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  UNINSTALL MENU
+# ═══════════════════════════════════════════════════════════
+uninstall_menu() {
+    while true; do
+        banner
+        section "🗑️   UNINSTALL"
+        echo -e "  ${R}${BOLD}⚠  Caution: These actions are IRREVERSIBLE!${N}"
+        echo ""
+        mitem "1"  "Uninstall Pterodactyl Panel"
+        mitem "2"  "Uninstall Wings"
+        mitem "3"  "Uninstall Reviactyl"
+        mitem "4"  "Uninstall FeatherPanel"
+        mitem "5"  "Uninstall Jexactyl"
+        mitem "6"  "Remove Blueprint + Extensions"
+        mitem "7"  "Uninstall CtrlPanel"
+        mitem "8"  "Uninstall Dashboard v3"
+        mitem "9"  "Uninstall Dashboard v4"
+        mitem "10" "Uninstall Paymenter"
+        msep
+        echo -e "  ${R}11)  ☢  FULL WIPE (Panel + Wings + DB)${N}"
+        msep
+        mitem "0"  "← Back"
+        echo ""
+        read -rp "  ${Y}❯ ${N}" o
+        case $o in
+            1)  run "uninstall/pterodactyl.sh";  pause ;;
+            2)  run "uninstall/wings.sh";         pause ;;
+            3)  run "uninstall/reviactyl.sh";     pause ;;
+            4)  run "uninstall/FeatherPanel.sh";  pause ;;
+            5)  run "uninstall/Jexactyl.sh";      pause ;;
+            6)  run "uninstall/blueprint.sh";     pause ;;
+            7)  run "uninstall/CtrlPanel.sh";     pause ;;
+            8)  run "uninstall/Dashboard-v3.sh";  pause ;;
+            9)  run "uninstall/Dashboard-v4.sh";  pause ;;
+            10) run "uninstall/Payment.sh";       pause ;;
+            11)
+                echo ""
+                echo -e "  ${R}${BOLD}⚠  THIS WILL DESTROY EVERYTHING!${N}"
+                read -rp "  ${R}Type 'WIPE' to confirm: ${N}" confirm
+                [[ "$confirm" == "WIPE" ]] && run "uninstall/fullwipe.sh" || warn "Aborted."
+                pause ;;
+            0) break ;;
+            *) err "Invalid option."; sleep 1 ;;
+        esac
+    done
+}
+
+# ═══════════════════════════════════════════════════════════
+#  SYSTEM INFO PANEL
+# ═══════════════════════════════════════════════════════════
+sysinfo_menu() {
+    banner
+    section "📊  SYSTEM OVERVIEW"
+
+    local ip; ip=$(get_ip)
+    local os; os=$(grep PRETTY_NAME /etc/os-release 2>/dev/null | cut -d'"' -f2 || uname -o)
+    local kernel; kernel=$(uname -r)
+    local cpu; cpu=$(grep -m1 "model name" /proc/cpuinfo 2>/dev/null | cut -d':' -f2 | xargs || echo "N/A")
+    local cores; cores=$(nproc)
+    local ram_total; ram_total=$(free -h | awk 'NR==2{print $2}')
+    local ram_used;  ram_used=$(free -h  | awk 'NR==2{print $3}')
+    local disk; disk=$(df -h / | awk 'NR==2{print $3"/"$2" ("$5")"}')
+    local uptime_str; uptime_str=$(uptime -p 2>/dev/null || uptime)
+
+    echo -e "  ${DG}╔═══════════════════════════════════════════════════╗${N}"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${W}%s${N}\n" "OS:" "$os"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${W}%s${N}\n" "Kernel:" "$kernel"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${C}%s${N}\n" "IP Address:" "$ip"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${W}%s${N}\n" "CPU:" "$cpu ($cores cores)"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${Y}%s${N}\n" "RAM:" "${ram_used} / ${ram_total}"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${Y}%s${N}\n" "Disk (/):" "$disk"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  ${G}%s${N}\n" "Uptime:" "$uptime_str"
+    echo -e "  ${DG}╠═══════════════════════════════════════════════════╣${N}"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  %s\n" "Nginx:"   "$(svc_status nginx)"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  %s\n" "MariaDB:" "$(svc_status mariadb)"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  %s\n" "Wings:"   "$(svc_status wings)"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  %s\n" "Redis:"   "$(svc_status redis-server)"
+    printf   "  ${DG}║${N}  ${GR}%-20s${N}  %s\n" "PteroQ:"  "$(svc_status pteroq)"
+    echo -e "  ${DG}╚═══════════════════════════════════════════════════╝${N}"
+    echo ""
+    pause
+}
+
+# ═══════════════════════════════════════════════════════════
+#  MAIN LOOP
+# ═══════════════════════════════════════════════════════════
+[[ "${SILENTXDEV_INTRO_DONE:-0}" != "1" ]] && intro
+export SILENTXDEV_INTRO_DONE=1
+
+while true; do
+    banner
+    echo -e "  ${BOLD}${W}MAIN MENU${N}  ${DG}— SilentXdev v4${N}"
+    echo ""
+    mitem  "1"  "🦕  Panel Management"
+    mitem  "2"  "🎨  Theme / Blueprint / Extensions"
+    mitem  "3"  "🔥  Security"
+    mitem  "4"  "🛠️   Server Tools"
+    mitem  "5"  "💾  Backup & Restore"
+    mitem  "6"  "🖥️   VM / VPS Management"
+    mitem  "7"  "🗑️   Uninstall"
+    mitem  "8"  "📊  System Info"
+    msep
+    echo -e "  ${DG}  github.com/akshadowxff/one-click-cmd${N}"
+    msep
+    mitem  "0"  "Exit"
+    echo ""
+    read -rp "  ${Y}❯ ${N}" opt
+    case $opt in
+        1) panel_menu ;;
+        2) theme_menu ;;
+        3) security_menu ;;
+        4) tools_menu ;;
+        5) backup_menu ;;
+        6) vm_menu ;;
+        7) uninstall_menu ;;
+        8) sysinfo_menu ;;
+        0) clear; echo -e "  ${P}  Goodbye! — SilentXdev 🔥${N}"; echo ""; exit 0 ;;
+        *) err "Invalid option."; sleep 1 ;;
+    esac
+done
